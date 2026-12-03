@@ -44,8 +44,10 @@ def visual_model_choices():
                 metadata = reader.metadata() or {}
                 mini = json.loads(metadata.get("anima_prompt_architect", "{}"))
                 lfm = json.loads(metadata.get("lfm3_vl", "{}"))
+                qwen = json.loads(metadata.get("layout_ai_vlm", "{}"))
                 if ((isinstance(mini, dict) and mini.get("kind") == "minicpm" and mini.get("version") == 1)
-                        or (isinstance(lfm, dict) and lfm.get("kind") == "lfm3_vl" and lfm.get("version") == 1)):
+                        or (isinstance(lfm, dict) and lfm.get("kind") == "lfm3_vl" and lfm.get("version") == 1)
+                        or (isinstance(qwen, dict) and qwen.get("kind") == "qwen35_vl")):
                     choices.append(name)
         except (ValueError, OSError, SafetensorError):
             continue

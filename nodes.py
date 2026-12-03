@@ -10,7 +10,7 @@ class AnimaPromptArchitect(io.ComfyNode):
         taggers = [m for m in models if m.rsplit("/", 1)[-1].startswith("pixai-")] or ["pixai-tagger-v1.0-bf16.safetensors"]
         visual = loading.visual_model_choices() or ["minicpm-v4.7-1b-heretic-int8-convrot.safetensors"]
         return io.Schema(node_id="AnimaPromptArchitect", display_name="Anima Prompt Architect",
-            category="Anima/prompt", description="Sequential PixAI BF16 tags and native MiniCPM or LFM3-VL INT8 visual analysis, formatted for official Anima profiles.",
+            category="Anima/prompt", description="Sequential PixAI BF16 tags and native MiniCPM, LFM3-VL or VisionPsy2 INT8 visual analysis, formatted for official Anima profiles.",
             inputs=[io.Image.Input("image"), io.Combo.Input("tagger_model", options=taggers),
                     io.Combo.Input("visual_model", options=visual),
                     io.Combo.Input("variant", options=["Base", "Aesthetic", "Turbo"], default="Base"),
@@ -53,9 +53,9 @@ class AnimaPromptUpsampler(io.ComfyNode):
     def define_schema(cls):
         models = loading.model_choices()
         taggers = [m for m in models if m.rsplit("/", 1)[-1].startswith("pixai-")] or ["pixai-tagger-v1.0-bf16.safetensors"]
-        language = [m for m in loading.visual_model_choices() if "lfm3" in m.lower()] or ["lfm3-vl-2b-int8-convrot.safetensors"]
+        language = [m for m in loading.visual_model_choices() if "lfm3" in m.lower() or "visionpsy2" in m.lower()] or ["lfm3-vl-2b-int8-convrot.safetensors"]
         return io.Schema(node_id="AnimaPromptUpsampler", display_name="Anima Prompt Upsampler",
-            category="Anima/prompt", is_output_node=True, description="Expands a short idea into a full Anima prompt in the official order (quality, safety, count, character, series, artist, tags, then prose). Text only: LFM3 writes, the PixAI vocabulary checks every tag.",
+            category="Anima/prompt", is_output_node=True, description="Expands a short idea into a full Anima prompt in the official order (quality, safety, count, character, series, artist, tags, then prose). Text only: LFM3-VL or VisionPsy2 writes, the PixAI vocabulary checks every tag.",
             inputs=[io.String.Input("prompt", multiline=True, default="", tooltip="Your idea: a few words, tags or sentences. Your tags always win over added ones; '-tag' or 'no tag' removes one; '@name' adds an artist."),
                     io.Combo.Input("language_model", options=language),
                     io.Combo.Input("tagger_model", options=taggers, tooltip="Only its tag vocabulary is read; the tagger is not run."),
