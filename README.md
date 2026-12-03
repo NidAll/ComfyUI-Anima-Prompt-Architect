@@ -145,10 +145,11 @@ The node works in four steps:
 
 1. **Recognise.** The idea is matched against the PixAI tag database stored in the tagger
    file. The tagger itself is not run.
-2. **Write.** LFM3-VL writes a rating, a tag list and a description, using what step 1
-   found as facts.
-3. **Check.** Every tag must exist in the PixAI vocabulary, and your own words always
-   win.
+2. **Write.** The language model writes only a rating and a description, using what step 1
+   found as facts. It does not write tags.
+3. **Tag.** The tags are the PixAI vocabulary found in your idea and in the description;
+   the count tags (`1girl`, `2boys`, `solo`) follow who the description names. Your own
+   words always win.
 4. **Assemble.** The tags and description are put in the official order. The output has
    at least two sentences of prose.
 

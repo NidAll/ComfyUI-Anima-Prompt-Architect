@@ -76,6 +76,13 @@ VERB_FORMS = {"looks": "looking", "look": "looking", "holds": "holding", "hold":
               "jumps": "jumping", "kneels": "kneeling", "leans": "leaning", "sings": "singing", "cries": "crying",
               "points": "pointing", "smiles": "smile", "smiling": "smile", "frowns": "frown"}
 DETERMINERS = {"a", "an", "the", "her", "his", "their", "its", "some"}
+# An edit phrased as an order ("make it night time") is not a tag or a sentence of the picture: it names tags and
+# steers the caption rewrite, but never appears in the prompt as written.
+INSTRUCTION = re.compile(r"(?:please\s+)?(?:make|turn|change|set|give|add|put|let)\b", re.IGNORECASE)
+
+
+def instruction(text):
+    return bool(INSTRUCTION.match(str(text or "").strip()))
 
 
 def normalize(tag):
@@ -124,6 +131,8 @@ def sentence_tags(sentence, vocab):
             phrase = _respell(" ".join(words[index:index + size]))
             if phrase not in vocab and phrase.endswith("s") and phrase[:-1] in vocab:
                 phrase = phrase[:-1]
+            elif size > 1 and phrase not in vocab and phrase + "s" in vocab:  # "cherry blossom" -> cherry blossoms
+                phrase += "s"
             if vocab.get(phrase) not in ("general", "meta"):
                 continue
             if size == 1 and (phrase in VAGUE or phrase in STOPWORDS):
@@ -177,7 +186,7 @@ def parse(text, vocab=None):
                 tag = resolve(part.lstrip("- "), vocab)[0]
                 if tag:
                     removed.append(tag)
-            elif sentence or len(part.split()) > 6:
+            elif sentence or len(part.split()) > 6 or (instruction(part) and not resolve(part, vocab)[2]):
                 prose.append(part.rstrip(".!? ") + ".")
                 found, negated = sentence_tags(part, vocab)
                 for tag in found:

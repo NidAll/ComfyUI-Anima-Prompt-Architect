@@ -231,7 +231,8 @@ def fuse(raw, analysis, variant="Base", detail="balanced", fidelity="strict", th
         image_prose = []
     # A caption written with the direction already says what your sentences asked for.
     caption_text = " ".join(image_prose)
-    pending = [p for p in user_prose if not (analysis.get("directed") and direction_plan.covered(p, caption_text))]
+    pending = [p for p in user_prose if not direction_plan.instruction(p)
+               and not (analysis.get("directed") and direction_plan.covered(p, caption_text))]
     sentences = (pending + image_prose) if lead else (image_prose + pending)
     if direction_mode == "replace description":
         sentences = user_prose

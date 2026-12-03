@@ -46,6 +46,25 @@ class DirectionTests(unittest.TestCase):
         self.assertIn("sword", found)
         self.assertIn("rain", found)
         self.assertEqual(removed, ["hat"])
+        # A word is not made plural into another tag ("as" is not "ass"); a multi-word phrase is.
+        vocab = {"ass": "general", "cherry blossoms": "general", "tree": "general"}
+        self.assertEqual(direction.sentence_tags("It grips the tower as cherry blossom trees sway.", vocab)[0],
+                         ["cherry blossoms", "tree"])
+
+    def test_instruction_names_tags_and_steers_the_rewrite_but_is_not_written(self):
+        # Live 2026-12-03 (LFM3 and VisionPsy2): "make it night time" became a literal tag and the sentence
+        # "She has make it night time."
+        text = fuse(self.tags, {"caption": "A woman with long blonde hair smiles at night under the stars.",
+                                "directed": "make it night time"}, detail="detailed", direction="make it night time")[0]
+        head, prose = text.split("\n\n")
+        self.assertIn("night", head.split(", "))
+        self.assertNotIn("make it night time", head)
+        self.assertNotIn("make it", prose.lower())
+        self.assertIn("night", prose)
+        # The rewrite brief still carries the instruction.
+        user, brief_prose, _ = direction.parse("make it night time", direction.vocabulary(self.tags))
+        self.assertEqual([t["tag"] for t in user], ["night"])
+        self.assertIn("make it night time", direction.edit_list(user, brief_prose, {}, []))
 
     def test_empty_direction_keeps_previous_output(self):
         self.assertEqual(fuse(self.tags, self.analysis, detail="detailed")[0],

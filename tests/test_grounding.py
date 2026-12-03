@@ -12,6 +12,7 @@ GENERAL = ["1girl", "2girls", "solo", "long hair", "aqua hair", "green hair", "b
 VOCAB = {**{t: "general" for t in GENERAL},
          "hatsune miku": "character", "fern (sousou no frieren)": "character", "frieren": "character",
          "saber (fate)": "character", "saber alter": "character", "link": "character",
+         "silver (pokemon)": "character", "sunny (omori)": "character",
          "vocaloid": "copyright", "sousou no frieren": "copyright", "fate/stay night": "copyright",
          "bkub": "style", "sea": "style",
          "watercolor (medium)": "meta", "1990s (style)": "general"}
@@ -33,6 +34,10 @@ class RecognitionTests(unittest.TestCase):
         # Everyday words stay words in lowercase; capitalised names are names.
         self.assertEqual(recognise("a chain link fence")["characters"], [])
         self.assertEqual([c["tag"] for c in recognise("Link with a sword")["characters"]], ["link"])
+        # Live 2026-12-03: lowercase ordinary words are not characters whose tag needs a series in brackets.
+        self.assertEqual(recognise("knight in silver armor under a cherry tree")["characters"], [])
+        self.assertEqual(recognise("two cats on a sunny windowsill")["characters"], [])
+        self.assertEqual([c["tag"] for c in recognise("Silver with a pokeball")["characters"]], ["silver (pokemon)"])
 
     def test_same_named_character_follows_series_named_nearby(self):
         found = recognise("Saber from Fate stay night")
@@ -90,7 +95,7 @@ class GroundedComposeTests(unittest.TestCase):
                  "looks": {"hatsune miku": ["aqua hair", "twintails", "witch hat"]}}
         answer = {"rating": "safe", "tags": ["1girl", "solo", "smile", "twintails", "aqua hair", "green hair",
                                              "from above", "stage"],
-                  "description": "Miku sings on a bright stage. Her aqua twintails swing as she moves."}
+                  "description": "Miku sings on a bright stage and smiles. Her aqua hair is tied in twintails."}
         positive, _, info = upsample.compose(idea, answer, VOCAB, grounding=known)
         tags = positive.split("\n\n")[0].split(", ")
         self.assertEqual(tags[4:8], ["1girl", "solo", "hatsune miku", "vocaloid"])

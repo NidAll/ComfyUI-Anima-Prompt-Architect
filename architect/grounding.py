@@ -206,9 +206,13 @@ def recognize(idea, vocab, order=None, index=None):
             # also names the series that qualifies them ("Fern from Frieren", where fern is also a plant).
             if single and not qualified and _proper(original) and (phrase in COMMON or vocab.get(phrase) == "general"):
                 continue
-            # A lowercase single word only counts as the exact tag of a well-known character ("frieren").
+            # A lowercase single word only counts as the exact tag of a well-known character ("frieren") or part of
+            # an unqualified name ("miku"). A tag that needs a series in brackets has an ambiguous name, and the
+            # lowercase word is an ordinary word ("silver armor" is not silver (pokemon), "sunny windowsill" not
+            # sunny (omori)); capitalised or with the series named it still counts.
             top = matches[0]
             casual = (single and not _proper(original) and category == "character" and top in index.popular
+                      and (top == phrase or not base_name(top)[1])
                       and phrase in (top, base_name(top)[0], *base_name(top)[0].split())
                       and phrase not in index.common_words
                       and phrase not in COMMON and phrase not in NAME_WORDS and vocab.get(phrase) != "general")

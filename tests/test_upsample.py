@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from architect import upsample
+from architect import grounding, upsample
 
 
 GENERAL = ["1girl", "2girls", "1boy", "solo", "long hair", "short hair", "red hair", "black hair", "blue eyes",
@@ -28,7 +28,8 @@ class UpsampleTests(unittest.TestCase):
     def test_plain_request_for_small_models(self):
         # VisionPsy2-850M copied the worked example and "one of safe, ..." into its answer (2026-12-03)
         text = upsample.request("a boy eating noodles", plain=True)
-        self.assertTrue(text.endswith("Idea: a boy eating noodles\n\nRating:\nTags:\nDescription:"))
+        self.assertTrue(text.endswith("Idea: a boy eating noodles\n\nRating:\nDescription:"))
+        self.assertNotIn("Tags", text + upsample.request("a boy eating noodles"), "the tagger owns the tags")
         self.assertNotIn("witch", text)
         self.assertNotIn("one of", text)
         self.assertIn("witch", upsample.request("a boy eating noodles"))
@@ -37,6 +38,13 @@ class UpsampleTests(unittest.TestCase):
         self.assertEqual(parsed["rating"], "safe")
         self.assertEqual(len(parsed["tags"]), 16)
         self.assertTrue(parsed["description"].startswith("a boy eats noodles"))
+
+    def test_unlabelled_description_after_rating(self):
+        # LFM3 answer recorded 2026-12-03
+        parsed = upsample.parse_response("Rating: safe  \nA lone dragon with emerald scales coils around a weathered "
+                                         "lighthouse during a fierce storm.")
+        self.assertEqual(parsed["rating"], "safe")
+        self.assertTrue(parsed["description"].startswith("A lone dragon"))
 
     def test_parse_response_without_labels_is_empty(self):
         self.assertEqual(upsample.parse_response("<think>hmm</think>sorry"), {"rating": "", "tags": [], "description": ""})
@@ -49,7 +57,10 @@ class UpsampleTests(unittest.TestCase):
         self.assertNotIn("made up tag", tags)
         self.assertNotIn("hatsune miku", tags, "characters the idea does not name are dropped")
         self.assertEqual(tags.count("masterpiece"), 1)
-        self.assertIn("witch hat", tags)
+        for mined in ("long hair", "black hair", "street", "blue sky"):
+            self.assertIn(mined, tags, "tags come from the tagger vocabulary found in the description")
+        for listed in ("witch hat", "cowboy shot", "blue eyes"):
+            self.assertNotIn(listed, tags, "the model's own tag list is not used")
         self.assertTrue(negative.startswith("worst quality"))
         prose = positive.split("\n\n")[1]
         self.assertGreaterEqual(prose.count("."), 2)
@@ -66,12 +77,14 @@ class UpsampleTests(unittest.TestCase):
         self.assertLess(tags.index("red hair"), tags.index("long hair"))
 
     def test_named_character_series_and_artist_slots(self):
-        answer = {"rating": "safe", "tags": ["1girl", "hatsune miku", "vocaloid", "long hair"], "description": ""}
-        positive, _, info = upsample.compose("hatsune miku from vocaloid singing, @Some Artist", answer, VOCAB)
+        idea = "hatsune miku from vocaloid singing, @Some Artist"
+        found = grounding.recognize(idea, VOCAB, {t: i for i, t in enumerate(VOCAB)})
+        answer = {"rating": "safe", "tags": [], "description": ""}
+        positive, _, info = upsample.compose(idea, answer, VOCAB, grounding={"found": found, "series": {"hatsune miku": "vocaloid"}})
         tags = positive.split("\n\n")[0].split(", ")
-        self.assertEqual(tags[4:8], ["1girl", "hatsune miku", "vocaloid", "@some artist"])
+        self.assertEqual(tags[4:7], ["hatsune miku", "vocaloid", "@some artist"], "no count without a description")
         self.assertFalse(info["used_model_text"])
-        self.assertGreaterEqual(len(info["description"]), 1)
+        self.assertEqual(info["description"], [], "no sentence is made up from tags")
 
     def test_variants_and_safety(self):
         answer = upsample.parse_response(ANSWER.replace("Rating: safe", "Rating: nsfw"))
@@ -101,8 +114,8 @@ class UpsampleTests(unittest.TestCase):
         self.assertNotIn("a witch girl walking", prose, "the raw idea is not repeated as a sentence")
         for mined in ("long hair", "black hair", "blue eyes", "street"):
             self.assertIn(mined, tags, "tags the description names are added")
-        self.assertGreaterEqual(len(info["description"]), 2)
-        self.assertTrue(info["description"][-1].startswith("The picture also shows"))
+        self.assertEqual(tags[4:6], ["1girl", "solo"], "the count comes from who the description names")
+        self.assertNotIn("smile", tags, "the model's own tag list is not used")
 
     def test_solo_follows_the_count(self):
         answer = {"rating": "safe", "tags": ["smile", "solo", "1girl"], "description": "A girl smiles. She waves."}
