@@ -75,7 +75,9 @@ class Lfm3Engine:
         positions = torch.arange(capacity, device=self.device)
         tables = {}
         for kind in self.lm.rotary_emb.layer_types:
-            cos, sin = self.lm.rotary_emb(torch.empty((), device=self.device, dtype=self.dtype), positions[None], kind)
+            cos, sin = self.lm.rotary_emb(
+                torch.empty((), device=self.device, dtype=self.dtype), positions[None], kind
+            )
             tables[kind] = (cos[0].float(), sin[0].float())
         return tables
 
@@ -116,10 +118,12 @@ class Lfm3Engine:
             state.copy_(window[:, :, 1:])
         else:
             n = bx.shape[-1]
-            out = F.conv1d(bx.to(weight.dtype), weight, conv.conv.bias, padding=self.kernel - 1, groups=bx.shape[1])[..., :n]
-            tail = bx[:, :, -(self.kernel - 1):]
+            out = F.conv1d(
+                bx.to(weight.dtype), weight, conv.conv.bias, padding=self.kernel - 1, groups=bx.shape[1]
+            )[..., :n]
+            tail = bx[:, :, -(self.kernel - 1) :]
             state.zero_()
-            state[:, :, state.shape[-1] - tail.shape[-1]:].copy_(tail)
+            state[:, :, state.shape[-1] - tail.shape[-1] :].copy_(tail)
         if conv.conv.bias is not None and decode:
             out = out + conv.conv.bias[None, :, None]
         y = (c * out).transpose(-1, -2).contiguous()
@@ -149,16 +153,20 @@ class Lfm3Engine:
                 key.index_copy_(2, slot, k)
                 value.index_copy_(2, slot, v)
                 mask = (self.slots[: self.window] <= self.position)[None, None, None]
-            out = F.scaled_dot_product_attention(q, key, value, attn_mask=mask, scale=attn.scaling, enable_gqa=True)
+            out = F.scaled_dot_product_attention(
+                q, key, value, attn_mask=mask, scale=attn.scaling, enable_gqa=True
+            )
         else:
             positions = torch.arange(start, start + n, device=h.device)
             causal = positions[None, :] <= positions[:, None]
             if kind != "full_attention":
                 causal &= positions[:, None] - positions[None, :] < self.window
-            out = F.scaled_dot_product_attention(q, k, v, attn_mask=causal[None, None], scale=attn.scaling, enable_gqa=True)
+            out = F.scaled_dot_product_attention(
+                q, k, v, attn_mask=causal[None, None], scale=attn.scaling, enable_gqa=True
+            )
             if kind == "full_attention":
-                key[:, :, start:start + n].copy_(k)
-                value[:, :, start:start + n].copy_(v)
+                key[:, :, start : start + n].copy_(k)
+                value[:, :, start : start + n].copy_(v)
             else:
                 keep = min(n, self.window)
                 slots = torch.remainder(positions[-keep:], self.window)
@@ -188,8 +196,10 @@ class Lfm3Engine:
 
     def _decode_step(self):
         x = self.lm.embed_tokens(self.token).to(self.dtype)
-        cos_sin = {kind: (cos.index_select(0, self.position), sin.index_select(0, self.position))
-                   for kind, (cos, sin) in self.tables.items()}
+        cos_sin = {
+            kind: (cos.index_select(0, self.position), sin.index_select(0, self.position))
+            for kind, (cos, sin) in self.tables.items()
+        }
         self.logits.copy_(self._forward(x, cos_sin, decode=True))
 
     def _capture(self):
@@ -208,7 +218,8 @@ class Lfm3Engine:
             if torch.is_tensor(cache):
                 cache.copy_(copy)
             else:
-                cache[0].copy_(copy[0]); cache[1].copy_(copy[1])
+                cache[0].copy_(copy[0])
+                cache[1].copy_(copy[1])
         self.graph = graph
         self.weights = self._weights()
 
@@ -220,7 +231,9 @@ class Lfm3Engine:
         input_ids = inputs["input_ids"]
         embeds = vl.get_input_embeddings()(input_ids).to(self.dtype)
         if inputs.get("pixel_values") is not None:
-            extra = {k: v for k, v in inputs.items() if k not in ("input_ids", "attention_mask", "pixel_values")}
+            extra = {
+                k: v for k, v in inputs.items() if k not in ("input_ids", "attention_mask", "pixel_values")
+            }
             features = vl.get_image_features(inputs["pixel_values"], return_dict=True, **extra)
             features = torch.cat(features.pooler_output, dim=0).to(embeds.device, embeds.dtype)
             mask, _ = vl.get_placeholder_mask(input_ids, inputs_embeds=embeds, image_features=features)
@@ -228,8 +241,16 @@ class Lfm3Engine:
         return embeds
 
     @torch.no_grad()
-    def generate(self, inputs, max_new_tokens, stop_tokens, sampling: Sampling | None = None, use_graph=True,
-                 stop_fn=None, on_tokens=None):
+    def generate(
+        self,
+        inputs,
+        max_new_tokens,
+        stop_tokens,
+        sampling: Sampling | None = None,
+        use_graph=True,
+        stop_fn=None,
+        on_tokens=None,
+    ):
         """Decode up to ``max_new_tokens``. ``stop_fn(tokens)`` may return a cut length (tokens kept) or None.
 
         Returns ``(tokens, stopped, info)``; ``stopped`` is False when the budget ran out first.
@@ -245,10 +266,13 @@ class Lfm3Engine:
                 if torch.is_tensor(cache):
                     cache.zero_()
                 else:
-                    cache[0].zero_(); cache[1].zero_()
+                    cache[0].zero_()
+                    cache[1].zero_()
             cos_sin = {kind: (cos[:n], sin[:n]) for kind, (cos, sin) in self.tables.items()}
             logits = self._forward(embeds, cos_sin, decode=False)
-            generator = torch.Generator(device=self.device).manual_seed(int(sampling.seed) & 0xFFFFFFFFFFFFFFFF)
+            generator = torch.Generator(device=self.device).manual_seed(
+                int(sampling.seed) & 0xFFFFFFFFFFFFFFFF
+            )
             seen = torch.zeros((self.config.vocab_size,), device=self.device, dtype=torch.bool)
             seen[inputs["input_ids"][0].to(self.device)] = True
             out = torch.empty((max_new_tokens,), device=self.device, dtype=torch.long)
@@ -267,10 +291,10 @@ class Lfm3Engine:
                 if (step + 1) % CHECK_EVERY == 0 or last:
                     # one host sync per window: scan the new tokens for a stop
                     mm.throw_exception_if_processing_interrupted()
-                    tokens.extend(out[checked:step + 1].tolist())
+                    tokens.extend(out[checked : step + 1].tolist())
                     for index in range(checked, step + 1):
                         if tokens[index] in stop_tokens:
-                            del tokens[index + 1:]
+                            del tokens[index + 1 :]
                             stopped = True
                             break
                     if not stopped and stop_fn is not None:
@@ -293,14 +317,18 @@ class Lfm3Engine:
                 self.position.add_(1)
                 next_token = self._pick(self.logits, sampling, seen, generator)
         finished = time.perf_counter()
-        return tokens, stopped, {
-            "input_tokens": n,
-            "generated_tokens": len(tokens),
-            "prefill_seconds": round(prefilled - started, 3),
-            "decode_seconds": round(finished - prefilled, 3),
-            "tokens_per_second": round(len(tokens) / max(finished - prefilled, 1e-6), 1),
-            "engine": "graph" if use_graph else "eager",
-        }
+        return (
+            tokens,
+            stopped,
+            {
+                "input_tokens": n,
+                "generated_tokens": len(tokens),
+                "prefill_seconds": round(prefilled - started, 3),
+                "decode_seconds": round(finished - prefilled, 3),
+                "tokens_per_second": round(len(tokens) / max(finished - prefilled, 1e-6), 1),
+                "engine": "graph" if use_graph else "eager",
+            },
+        )
 
     def _pick(self, logits, sampling, seen, generator):
         logits = logits.float().view(-1)
