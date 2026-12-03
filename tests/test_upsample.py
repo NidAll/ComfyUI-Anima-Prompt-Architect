@@ -25,6 +25,19 @@ class UpsampleTests(unittest.TestCase):
         self.assertEqual(parsed["tags"], ["1girl", "smile"])
         self.assertEqual(parsed["description"], "One. Two. Three.")
 
+    def test_plain_request_for_small_models(self):
+        # VisionPsy2-850M copied the worked example and "one of safe, ..." into its answer (2026-12-03)
+        text = upsample.request("a boy eating noodles", plain=True)
+        self.assertTrue(text.endswith("Idea: a boy eating noodles\n\nRating:\nTags:\nDescription:"))
+        self.assertNotIn("witch", text)
+        self.assertNotIn("one of", text)
+        self.assertIn("witch", upsample.request("a boy eating noodles"))
+        # its answer to that wording, recorded the same day
+        parsed = upsample.parse_response('Rating: safe  \nTags: cyberpunk, street food, rainy, neon signs, boy eating noodles, futuristic, urban, wet hair, dark eyes, blue outfit, red sauce, casual pose, close-up, street-level, rain-slicked ground, neon-lit background  \nDescription: a boy eats noodles while standing at a cyberpunk street food stall under heavy rain, neon signs glow in vibrant colors against a wet urban setting, the scene captures a rainy street with rain droplets reflecting on the pavement, the setting features a futuristic street with neon signs and urban architecture, the lighting is soft and artificial mixed with rainlight, and the focus is on the food and expression, emphasizing a cyberpunk aesthetic with wet hair and casual pose.')
+        self.assertEqual(parsed["rating"], "safe")
+        self.assertEqual(len(parsed["tags"]), 16)
+        self.assertTrue(parsed["description"].startswith("a boy eats noodles"))
+
     def test_parse_response_without_labels_is_empty(self):
         self.assertEqual(upsample.parse_response("<think>hmm</think>sorry"), {"rating": "", "tags": [], "description": ""})
 

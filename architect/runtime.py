@@ -240,7 +240,7 @@ def write_prompt(idea, bundle, detail="balanced", max_new_tokens=384, seed=0, te
     if qwen35.is_qwen35_vl(bundle):
         clip, coverage = qwen35.load(bundle)
         try:
-            text, metrics = qwen35.generate(clip, upsample_plan.request(idea, detail, facts),
+            text, metrics = qwen35.generate(clip, upsample_plan.request(idea, detail, facts, plain=True),
                                             max_new_tokens=max_new_tokens, seed=seed, temperature=temperature)
             return text, {**metrics, "seconds": time.perf_counter() - started, "native_int8_layers": coverage,
                           "sampled": temperature > 0}
